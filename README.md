@@ -1,12 +1,48 @@
-# rex-omp-freezer
+<div align="center">
+  <a href="https://www.superlogical.com/rex">
+    <img src="assets/rex-icon.png" width="88" height="88" alt="Rex Terminal Icon" />
+  </a>
 
-Automatically hibernate idle [`omp`](https://github.com/can1357/oh-my-pi) coding-agent sessions inside the [Rex](https://www.superlogical.com/rex) terminal multiplexer — reclaiming RAM, Swap, threads, and idle CPU while keeping every tab, split layout, title, icon, and final terminal screen intact for **one-click resume**.
+  <h1>rex-omp-freezer</h1>
+
+  <p>
+    <strong>Auto-hibernate idle <a href="https://github.com/can1357/oh-my-pi"><code>omp</code></a> coding-agent sessions inside <a href="https://www.superlogical.com/rex">Rex</a></strong><br />
+    Reclaim ~99.6% RAM &amp; 100% idle CPU while keeping every tab, title, icon, and final screen intact for <strong>one-click in-place resume</strong>.
+  </p>
+
+  <p>
+    <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-24292f?style=flat-square" alt="Platform: macOS | Linux" />
+    <img src="https://img.shields.io/badge/stack-C11%20%C2%B7%20Lua%20%C2%B7%20Python-0f62fe?style=flat-square" alt="Stack: C11 · Lua · Python" />
+    <img src="https://img.shields.io/badge/stub%20footprint-~920%20KB%20%C2%B7%200%25%20CPU-198038?style=flat-square" alt="Stub footprint: ~920 KB · 0% CPU" />
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-6f42c1?style=flat-square" alt="License: MIT" /></a>
+  </p>
+
+  <p>
+    <strong>English</strong> &nbsp;·&nbsp; <a href="README.zh-CN.md">简体中文</a>
+  </p>
+</div>
+
+<br />
+
+<div align="center">
+  <a href="https://github.com/n-WN/rex-omp-freezer/releases/download/v0.1.0/rex-omp-freezer-demo.mp4">
+    <img src="assets/demo.webp" alt="rex-omp-freezer demo: freeze omp pane, free 218 MB, one-click instant resume in place, continue chatting, and re-freeze" width="100%" />
+  </a>
+  <p>
+    <sub>
+      Freeze an active <code>omp</code> pane via Rex Command Palette (218 MB freed, <code>💤</code> tab badge &amp; native icon preserved) → click once to resume in place → continue chatting → freeze again (228 MB freed).<br />
+      <a href="https://github.com/n-WN/rex-omp-freezer/releases/download/v0.1.0/rex-omp-freezer-demo.mp4">▶ Watch full 1912×1352 · 60fps HD video (MP4)</a>
+    </sub>
+  </p>
+</div>
+
+---
 
 ## Why?
 
-Long-lived `omp` (Bun/JavaScriptCore + Rust native pools) sessions hold ~250–1,000 MB of non-reclaimable dirty memory, ~45 OS threads, and periodically wake up (`mi-scavenger`, JSC GC, timers) even when untouched for days. Keeping dozens of historical agent tabs open on a 16 GB laptop causes continuous memory-compressor thrashing and Swap I/O.
+Long-lived `omp` (Bun/JavaScriptCore + native worker pools) sessions hold **250 MB – 1 GB** of non-reclaimable dirty memory, **~45 OS threads**, and continuously wake up (`mi-scavenger`, GC, timers) even when untouched for days. Keeping dozens of historical agent tabs open on a 16 GB laptop causes relentless memory-compressor thrashing and Swap I/O.
 
-`rex-omp-freezer` replaces idle `omp` processes **in-place inside the same Rex pane** with a ~50 KB zero-dependency native C stub (`omp-freeze-stub`):
+`rex-omp-freezer` replaces idle `omp` processes **in-place inside the exact same Rex pane** with a ~50 KB zero-dependency C11 stub (`omp-freeze-stub`):
 
 | Metric (per idle session) | Live idle `omp` | Frozen `omp-freeze-stub` | Reduction |
 | :--- | :---: | :---: | :---: |
@@ -15,6 +51,12 @@ Long-lived `omp` (Bun/JavaScriptCore + Rust native pools) sessions hold ~250–1
 | Idle CPU / Wakeups | ~1.2% CPU · ~336 syscalls/s | **0.0% CPU · 0 wakeups/s** | **-100%** |
 | Tab position, title, icon & last screen | Live | **Preserved (`💤` + VT snapshot)** | Seamless |
 | Rex Server restart behavior | Wakes every old session | **Stays frozen via OSC 7577** | Zero stampede |
+
+> [!TIP]
+> **Real-world result on a 16 GB Apple Silicon MacBook (freezing 63 idle `omp` panes):**
+> Swap-in rate dropped from **2,144/s → 12/s**, memory compressions from **159,000/s → 416/s**, and 1-min system load from **13.96 → 2.89**.
+
+---
 
 ## How It Works
 
@@ -29,34 +71,43 @@ Long-lived `omp` (Bun/JavaScriptCore + Rust native pools) sessions hold ~250–1
 └───────────────────────────────────┬─────────────────────────────────────┘
                                     ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
-│ omp-freeze-stub (standalone C11, macOS & Linux, built-in SHA-256)       │
+│ omp-freeze-stub  (standalone C11 · macOS & Linux · built-in SHA-256)    │
 │  · Renders saved VT snapshot + non-wrapping 1-line frozen header bar    │
 │  · Emits OSC 0/2 (`💤 <original title>`) & OSC 7501 (`app=omp`)         │
 │  · Emits OSC 7577 (`--meta <file>`) so Rex restarts keep panes frozen   │
-│  · Blocks in infinite select() (0 timers, 0% CPU)                       │
-│  · Left-click (ignores scroll/drag), Enter, Space, SIGUSR1 -> exec omp  │
-│  · q / Ctrl-C -> clears OSC records & returns to your shell             │
+│  · Blocks in infinite select() (0 timers · 0 wakeups · 0.0% CPU)        │
+│  · Left-click / Enter / Space / SIGUSR1 -> in-place execv(omp --resume) │
+│  · q / Ctrl-C -> clears OSC records & returns cleanly to your shell     │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
-## 5-Gate Safety Model (Never Kills Active Work)
+### Why Resume Feels Instant
 
-A running `omp` pane is **only** frozen when **all** checks pass:
+- **Zero-fork in-place `execv()` (< 1 ms handoff)**: Clicking a frozen pane does *not* bounce through Lua, Python, or your shell (`zsh`/`fish`). The C stub resets terminal flags in microseconds, `chdir`s to the original directory, and directly replaces its own process image with `execv(omp_bin, ["--resume", exact_jsonl, "--cwd", cwd])`, reusing the live PTY and `OSC7577_TOKEN`.
+- **Exact session path pre-captured**: `daemon.lua` reads the exact `.jsonl` path from Rex's native `program_resume_records` (OSC 7577) before freezing, so `omp` opens the session directly without scanning history directories.
+- **Native Rex OSC protocol integration**:
+  - **OSC 0 / 2**: Keeps your original tab title with a `💤` prefix.
+  - **OSC 7501 (`app=omp`)**: Keeps Rex's native `omp` sidebar icon.
+  - **OSC 7577 (SHA-256 MAC)**: Registers `omp-freeze-stub` itself as the pane's resumable command so Rex Server restarts never trigger a thundering herd of old `omp` processes.
+- **SGR mouse filtering**: Only listens to button press/release (`\x1b[?1000h\x1b[?1006h`, no motion tracking) and requires `dx <= 2 && dy <= 1`, ignoring scroll wheel and drag-to-copy.
 
-1. **True conversation inactivity**: Reverse-scans the session `.jsonl` for the latest real `user` / `assistant` / `toolResult` message (immune to `mtime` bumps from automatic `session_activation` events on restart). Default threshold: `3` days.
+---
+
+## 5-Gate Safety Model
+
+An `omp` pane is **only** frozen when **all five** checks pass:
+
+1. **True conversation inactivity**: Reverse-scans the `.jsonl` tail for the latest genuine `user` / `assistant` / `toolResult` message (immune to `mtime` bumps from automatic `session_activation` events on restart). Default threshold: `3` days.
 2. **OSC 7501 status check**: Skips any pane reporting `working` or `blocked` (including nested sub-task records).
-3. **`omp` daemon check**: Queries `~/.omp/run/daemon/daemon.db` (read-only) and skips any session owning a live background unit.
-4. **Process tree & ports check**: Skips panes with child processes or listening TCP ports (via Rex `terminal.ports`), and verifies a parent shell exists so exiting `omp` never closes the pane.
-5. **Turn integrity, focus & grace-period guards**: Skips incomplete turns (unanswered `user` prompt or unclosed `tool_execution_start`), skips the currently focused pane, and enforces a **30-minute post-resume grace period** so recently woken panes aren't immediately re-frozen if you briefly switch tabs.
+3. **`omp` daemon check**: Queries `~/.omp/run/daemon/daemon.db` in read-only mode (`?mode=ro`) and skips any session owning a live background unit.
+4. **Process tree & ports check**: Skips panes with child processes or listening TCP ports (via Rex `terminal.ports`), and verifies a parent shell exists so exiting `omp` never closes your pane.
+5. **Turn integrity, focus & grace-period guards**: Skips incomplete turns (unanswered `user` prompt or unclosed `tool_execution_start`), skips the currently focused pane, and enforces a **30-minute post-resume grace period** so freshly woken panes aren't immediately re-frozen.
 
-## Requirements
-
-- [Rex](https://www.superlogical.com/rex) terminal multiplexer (`rex` CLI)
-- `omp` CLI
-- C compiler (`clang` or `gcc`) and `python3` (standard library only, no pip packages)
-- macOS or Linux
+---
 
 ## Installation
+
+**Requirements:** [Rex](https://www.superlogical.com/rex) (`rex` CLI), `omp`, a C11 compiler (`clang` or `gcc`), and `python3` (standard library only — zero pip packages). Supports **macOS** and **Linux**.
 
 ```sh
 git clone https://github.com/n-WN/rex-omp-freezer.git
@@ -65,42 +116,54 @@ make test
 ./install.sh
 ```
 
-To also install and start the background auto-freezer service (every 5 minutes, 3-day threshold):
+To also install and start the background auto-freezer service (`launchd` on macOS / `systemd --user` on Linux; scans every 5 minutes with a 3-day idle threshold):
 
 ```sh
 ./install.sh --enable-daemon --days=3 --interval=300
 ```
 
+---
+
 ## Usage
 
-### Preview (Dry-Run, Read-Only)
+### CLI Scans
 
 ```sh
+# Preview eligible panes (read-only dry-run)
 rex do ~/.config/rex/freezer/daemon.lua dry_run=true once=true days=3 --all
-```
 
-### Freeze Eligible Panes Once
-
-```sh
+# Freeze all eligible idle panes once
 rex do ~/.config/rex/freezer/daemon.lua once=true days=3 --all
+
+# List currently frozen panes across all Rex sessions
+rex do ~/.config/rex/freezer/daemon.lua list_frozen=true once=true --all
 ```
 
-### Command Palette Actions (Rex)
+### Rex Command Palette Actions
 
-After `install.sh` wires `require("freezer.init_plugin")` into `~/.config/rex/init.lua`, open the Rex Command Palette and search **OMP Freezer**:
+`install.sh` wires `require("freezer.init_plugin")` into `~/.config/rex/init.lua`. Open the Rex Command Palette and search **OMP Freezer**:
 
-- **Freeze Current omp Pane** — immediately freeze the focused `omp` pane
-- **Freeze Idle omp Panes (3d+)…** — pick one or more idle panes to freeze
-- **Jump to Frozen omp Pane…** — search and focus any currently frozen pane across all Rex sessions
+| Action | Description |
+| :--- | :--- |
+| **OMP Freezer: Freeze Current omp Pane** | Immediately freeze the focused `omp` pane |
+| **OMP Freezer: Freeze Idle omp Panes (3d+)…** | Interactively pick one or more idle panes to freeze |
+| **OMP Freezer: Jump to Frozen omp Pane…** | Fuzzy-search and focus any frozen pane across all Rex sessions |
 
 ### Controls Inside a Frozen Pane
 
-- **Left-click** anywhere in the pane (scroll wheel and text drag-selection are ignored) or press **Enter / Space** → immediately resumes `omp --resume <session> --cwd <cwd>` in place
-- Press **`q`** or **`Ctrl+C`** → clears frozen state and drops back to your shell
-- Send **`SIGUSR1`** to stub PID → programmatic wake-up
-- Send **`SIGUSR2`** to stub PID → reload `.meta` and redraw in place
+| Input / Signal | Action |
+| :--- | :--- |
+| **Left-click** / **Enter** / **Space** | Resume `omp --resume <session> --cwd <cwd>` in place (scroll wheel & drag-select ignored) |
+| **`q`** / **`Ctrl+C`** / **`Ctrl+D`** | Clear frozen OSC title/records and drop back to your shell |
+| **`SIGUSR1`** | Programmatic wake-up from external scripts |
+| **`SIGUSR2`** | Reload `.meta` and redraw banner/title in place without restarting |
 
-### Configuration via Environment Variables
+---
+
+<details>
+<summary><strong>Configuration (Environment Variables)</strong></summary>
+
+<br />
 
 | Variable | Default | Purpose |
 | :--- | :--- | :--- |
@@ -110,13 +173,23 @@ After `install.sh` wires `require("freezer.init_plugin")` into `~/.config/rex/in
 | `REX_CLI` | auto (`rex`) | Override `rex` CLI binary path |
 | `OMP_DIR` | `~/.omp` | Override `omp` data directory |
 
-## Security & Privacy Notes
+</details>
 
-- All saved snapshots and metadata (`.vt`, `.meta`, `.json`) live exclusively on your local machine under `~/.local/state/rex-omp-freezer` with strict `0700` directory / `0600` atomic file permissions.
-- `OSC7577_TOKEN` is only read from the pane's environment to compute the SHA-256 MAC and is never written to disk or logs.
-- Rex's `resume.trust.omp-freeze-stub` rule restricts automatic restart strictly to `--meta` files under `~/.local/state/rex-omp-freezer`.
-- Orphaned state files from closed or resumed panes are automatically garbage-collected after 7 days (`gc_days=7`).
+<details>
+<summary><strong>Security &amp; Privacy Notes</strong></summary>
 
-## License
+<br />
 
-MIT
+- All saved snapshots and metadata (`.vt`, `.meta`, `.json`) stay strictly local under `~/.local/state/rex-omp-freezer` with `0700` directory and atomic `0600` (`os.open` + `os.replace`) file permissions.
+- `OSC7577_TOKEN` is read only from the pane environment to compute the SHA-256 MAC and is never written to disk or logs.
+- Rex's `resume.trust.omp-freeze-stub` rule restricts automatic restart strictly to `--meta` files inside `~/.local/state/rex-omp-freezer`.
+- Per-block POSIX atomic `mkdir` locks prevent concurrent freeze races; orphaned state files from closed or resumed panes are garbage-collected after 7 days (`gc_days=7`).
+
+</details>
+
+---
+
+## Credits & License
+
+- Built for the [Rex](https://www.superlogical.com/rex) terminal multiplexer and [`omp`](https://github.com/can1357/oh-my-pi). Rex icon courtesy of the official Superlogical Press Kit.
+- Released under the [MIT License](LICENSE).
