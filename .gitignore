@@ -1,0 +1,12 @@
+build/
+*.o
+*.vt
+*.meta
+*.json
+*.log
+*.plist
+*.service
+.DS_Store
+__pycache__/
+*.pyc
+.lock.*

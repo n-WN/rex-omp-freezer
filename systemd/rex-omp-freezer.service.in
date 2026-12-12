@@ -1,0 +1,13 @@
+[Unit]
+Description=Rex omp idle session auto-freezer
+After=default.target
+
+[Service]
+Type=simple
+ExecStart=__REX_CLI__ do __CONFIG_DIR__/rex/freezer/daemon.lua days=__DAYS__ interval=__INTERVAL__ --all
+Restart=on-failure
+RestartSec=30
+Nice=10
+
+[Install]
+WantedBy=default.target
