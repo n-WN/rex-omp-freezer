@@ -74,7 +74,19 @@ rex.action{
     if not r or not r.ok then
       return { ok = false, error = err or (r and r.stderr) or "freeze failed" }
     end
-    return rex.json.decode(r.stdout) or { ok = true }
+    local dec = rex.json.decode(r.stdout)
+    if not dec then
+      return { ok = true }
+    end
+    if (dec.frozen or 0) == 0 then
+      local item = dec.items and dec.items[1]
+      if not item then
+        return { ok = false, error = "Focused pane is not an active omp session" }
+      end
+      local why = (item.reasons and #item.reasons > 0) and table.concat(item.reasons, ", ") or "skipped"
+      return { ok = false, error = "Cannot freeze omp pane (" .. why .. ")", item = item }
+    end
+    return { ok = true, frozen = dec.frozen, est_freed_mb = dec.est_freed_mb }
   end,
 }
 

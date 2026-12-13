@@ -100,7 +100,7 @@ An `omp` pane is **only** frozen when **all five** checks pass:
 1. **True conversation inactivity**: Reverse-scans the `.jsonl` tail for the latest genuine `user` / `assistant` / `toolResult` message (immune to `mtime` bumps from automatic `session_activation` events on restart). Default threshold: `3` days.
 2. **OSC 7501 status check**: Skips any pane reporting `working` or `blocked` (including nested sub-task records).
 3. **`omp` daemon check**: Queries `~/.omp/run/daemon/daemon.db` in read-only mode (`?mode=ro`) and skips any session owning a live background unit.
-4. **Process tree & ports check**: Skips panes with child processes or listening TCP ports (via Rex `terminal.ports`), and verifies a parent shell exists so exiting `omp` never closes your pane.
+4. **Process tree & ports check**: Skips panes with user child processes or listening TCP ports (via Rex `terminal.ports`), automatically ignoring `omp`'s own idle eval helpers (`omp-python-runner` / `__omp_worker_js_eval_process` with zero grandchildren) and `omp`'s own internal loopback socket, and verifies a parent shell exists so exiting `omp` never closes your pane.
 5. **Turn integrity, focus & grace-period guards**: Skips incomplete turns (unanswered `user` prompt or unclosed `tool_execution_start`), skips the currently focused pane, and enforces a **30-minute post-resume grace period** so freshly woken panes aren't immediately re-frozen.
 
 ---

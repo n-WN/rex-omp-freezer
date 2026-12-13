@@ -100,7 +100,7 @@
 1. **真实对话闲置判定**：倒序扫描 `.jsonl` 末尾，仅以真实的 `user` / `assistant` / `toolResult` 消息时间戳为准（免疫 Rex 重启自动写入 `session_activation` 导致的 `mtime` 刷新）。默认阈值 `3` 天。
 2. **OSC 7501 运行态检查**：跳过任意上报 `working` 或 `blocked` 状态的面板（含嵌套子任务）。
 3. **`omp` 后台任务检查**：以只读模式（`?mode=ro`）查询 `~/.omp/run/daemon/daemon.db`，跳过仍持有活跃后台 unit 的会话。
-4. **进程树与端口检查**：通过 Rex `terminal.ports` 与进程树检查跳过仍有子进程或监听端口的面板，并核验祖先存在父 shell（确保退出 `omp` 不会导致整个面板关闭）。
+4. **进程树与端口检查**：通过 Rex `terminal.ports` 与进程树检查跳过仍有用户子进程或监听端口的面板（自动排除无孙进程的 `omp` 内置空转 eval helper 与 `omp` 自身内部 loopback 端口），并核验祖先存在父 shell（确保退出 `omp` 不会导致整个面板关闭）。
 5. **对话完整性、焦点与 30 分钟宽限期**：跳过最后一条为未回复 `user` 或未闭合 `tool_execution_start` 的会话、跳过当前聚焦面板，并强制执行 **30 分钟唤醒后宽限期**，防止刚恢复切走标签页时立刻被重新冻结。
 
 ---

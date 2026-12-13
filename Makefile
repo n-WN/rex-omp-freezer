@@ -21,6 +21,7 @@ $(TARGET): src/omp_freeze_stub.c
 
 test: build
 	python3 tests/test_stub.py
+	python3 tests/test_inspector.py
 
 install: build
 	./install.sh

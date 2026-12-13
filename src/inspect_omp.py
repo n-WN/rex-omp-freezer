@@ -34,6 +34,51 @@ OMP_HISTORY_DB = os.path.join(OMP_AGENT_DIR, "history.db")
 OMP_TRANSCRIPTS_DB = os.path.join(OMP_AGENT_DIR, "transcripts.db")
 OMP_TTY_SESS_DIR = os.path.join(OMP_AGENT_DIR, "terminal-sessions")
 SHELL_NAMES = {"fish", "zsh", "bash", "sh", "nu", "nushell", "dash", "ksh"}
+LOOPBACK_ADDRS = {"127.0.0.1", "::1", "localhost"}
+OMP_PYTHON_RUNNER_RE = re.compile(
+    r"(?:^|[\\/])omp-python-runner-\d+[\\/]runner-[A-Za-z0-9_.-]+\.py(?:\s|$)"
+)
+
+
+def is_omp_internal_helper(proc_entry: dict, children_map: dict) -> bool:
+    """Return True for omp's idle built-in eval helpers when they own no grandchildren."""
+    cpid = proc_entry.get("pid")
+    if cpid and children_map.get(cpid):
+        return False
+    args = proc_entry.get("args") or ""
+    if "__omp_worker_js_eval_process" in args:
+        return True
+    if OMP_PYTHON_RUNNER_RE.search(args):
+        return True
+    return False
+
+
+def filter_blocking_children(omp_pid: int, children_map: dict) -> list:
+    """Return child processes that represent real user work (excluding idle omp eval helpers)."""
+    return [
+        ch for ch in children_map.get(omp_pid, [])
+        if not is_omp_internal_helper(ch, children_map)
+    ]
+
+
+def filter_blocking_ports(omp_pid: int, ports: list) -> list:
+    """Ignore loopback listeners owned directly by omp itself (internal IPC/bridge socket)."""
+    blocking = []
+    for p in (ports or []):
+        if not isinstance(p, dict):
+            blocking.append(p)
+            continue
+        p_pid = p.get("pid")
+        addr = (p.get("address") or "").strip().lower()
+        if addr.startswith("[") and addr.endswith("]"):
+            addr = addr[1:-1]
+        try:
+            pid_match = (p_pid is not None and int(p_pid) == omp_pid)
+        except (TypeError, ValueError):
+            pid_match = False
+        if not (pid_match and addr in LOOPBACK_ADDRS):
+            blocking.append(p)
+    return blocking
 
 
 def clean_text(s: str, max_len: int = 120) -> str:
@@ -379,14 +424,14 @@ def cmd_check_batch(args):
         if sid and sid in live_units:
             reasons.append("daemon_unit:" + ",".join(live_units[sid]))
 
-        # Gate 3: Child processes of omp
-        ch = children.get(pid, [])
+        # Gate 3: Child processes of omp (excluding omp's idle built-in eval helpers)
+        ch = filter_blocking_children(pid, children)
         if ch:
             ch_desc = ",".join(f"{x['comm']}({x['pid']})" for x in ch[:3])
             reasons.append(f"child_proc:{ch_desc}")
 
-        # Gate 4: Listening TCP ports in this terminal
-        ports = c.get("ports") or []
+        # Gate 4: Listening TCP ports in this terminal (excluding omp's own loopback socket)
+        ports = filter_blocking_ports(pid, c.get("ports") or [])
         if ports:
             reasons.append(f"listening_ports:{len(ports)}")
 
